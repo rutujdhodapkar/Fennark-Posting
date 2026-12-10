@@ -1,0 +1,75 @@
+name: Gemini image generation → Buffer queue
+on:
+  schedule:
+    - cron: "30 3 * * *"  # 09:00 IST
+    - cron: "30 11 * * *" # 17:00 IST
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: Slot to generate
+        required: true
+        type: choice
+        options: [morning, evening]
+      dry_run:
+        description: Generate and validate only; do not queue in Buffer
+        required: false
+        default: true
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: fennark-gemini-buffer-${{ github.event.schedule || inputs.slot }}
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout Storage
+        uses: actions/checkout@v4
+        with:
+          repository: rutujdhodapkar/Storage
+          ref: main
+          token: ${{ secrets.STORAGE_GITHUB_TOKEN }}
+          path: storage
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --disable-pip-version-check requests
+      - name: Resolve slot
+        id: slot
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "value=${{ inputs.slot }}" >> "$GITHUB_OUTPUT"
+          elif [ "$(TZ=Asia/Kolkata date +%H)" -lt 12 ]; then
+            echo "value=morning" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=evening" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Generate image and copy
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python scripts/generate_package.py --slot "${{ steps.slot.outputs.value }}" --out storage
+      - name: Commit generated package to Storage
+        working-directory: storage
+        env:
+          GH_TOKEN: ${{ secrets.STORAGE_GITHUB_TOKEN }}
+        run: |
+          git config user.name "Fennark Content Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add fennark-posts/
+          git commit -m "Add scheduled Fennark campaign package" || exit 0
+          git push origin main
+      - name: Queue image post in Buffer
+        if: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          BUFFER_ORGANIZATION_ID: ${{ vars.BUFFER_ORGANIZATION_ID }}
+          BUFFER_CHANNEL_DEVCRAFT: ${{ vars.BUFFER_CHANNEL_DEVCRAFT }}
+          BUFFER_CHANNEL_WORKS: ${{ vars.BUFFER_CHANNEL_WORKS }}
+          BUFFER_CHANNEL_SOURCEYARD: ${{ vars.BUFFER_CHANNEL_SOURCEYARD }}
+          SLOT: ${{ steps.slot.outputs.value }}
+        run: |
+          python scripts/publish_latest_package.py --storage storage --slot "$SLOT"
