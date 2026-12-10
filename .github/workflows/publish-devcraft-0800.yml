@@ -1,0 +1,65 @@
+name: DevCraft 08:00 package → Buffer
+
+on:
+  schedule:
+    # GitHub cron is UTC. Intended execution: 09:00 Asia/Kolkata.
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Validate today's package without publishing"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fennark-buffer-devcraft-0800
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out publisher
+        uses: actions/checkout@v4
+
+      - name: Check out public Storage assets
+        uses: actions/checkout@v4
+        with:
+          repository: rutujdhodapkar/Storage
+          ref: main
+          path: storage
+          persist-credentials: false
+
+      - name: Resolve package date in IST
+        id: package-date
+        shell: bash
+        run: echo "date=$(TZ=Asia/Kolkata date +'%Y-%m-%d')" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install publisher dependency
+        run: pip install --disable-pip-version-check requests
+
+      - name: Validate package and publish to Buffer
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          BUFFER_ORGANIZATION_ID: ${{ vars.BUFFER_ORGANIZATION_ID }}
+          BUFFER_CHANNEL_ID: ${{ vars.BUFFER_CHANNEL_DEVCRAFT }}
+          PACKAGE_DIR: storage/fennark-posts/${{ steps.package-date.outputs.date }}/080000-page-1-devcraft
+          IMAGE_URL: https://raw.githubusercontent.com/rutujdhodapkar/Storage/main/fennark-posts/${{ steps.package-date.outputs.date }}/080000-page-1-devcraft/image.png
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+        shell: bash
+        run: |
+          args=(--package-dir "$PACKAGE_DIR" --image-url "$IMAGE_URL")
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          python scripts/publish_package.py "${args[@]}"
