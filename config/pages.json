@@ -1,0 +1,28 @@
+{
+  "timezone": "Asia/Kolkata",
+  "pages": [
+    {
+      "key": "devcraft",
+      "name": "DevCraft by Fennark",
+      "channelEnv": "BUFFER_CHANNEL_DEVCRAFT",
+      "website": "https://devcraft.fennark.xyz",
+      "voice": "Practical engineering, internships, developer growth, and real product-building insights."
+    },
+    {
+      "key": "works",
+      "name": "Works by Fennark",
+      "channelEnv": "BUFFER_CHANNEL_WORKS",
+      "website": "https://works.fennark.xyz",
+      "voice": "Freelance execution, creative delivery, services, and collaboration."
+    },
+    {
+      "key": "sourceyard",
+      "name": "SourceYard by Fennark",
+      "channelEnv": "BUFFER_CHANNEL_SOURCEYARD",
+      "website": "https://sourceyard.fennark.xyz",
+      "voice": "Developer projects, digital assets, marketplace discovery, and building in public."
+    }
+  ],
+  "postsPerPagePerDay": 1,
+  "imageStyle": "Each page gets an independent, visually distinct, editorial-quality image. Avoid purple as the default, generic AI gradients, fake UI screenshots, and combined collages. Rotate photographic, typographic, documentary, and minimal graphic art directions."
+}
