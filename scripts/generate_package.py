@@ -28,20 +28,35 @@ def main():
  folder=pathlib.Path(a.out)/"fennark-posts"/now.strftime("%Y-%m-%d")/f"{stamp}-page-{brand['page']}-{brand['slug']}"
  folder.mkdir(parents=True,exist_ok=True)
  topic_prompt=f"""Create one high-value LinkedIn campaign concept for {brand['name']}. Audience: Indian engineering students, BTech/B.E./BSc CS students, aspiring developers and coding learners. Main website purpose: {brand['purpose']}. Goal: attract relevant students, earn saves/comments/shares and convert qualified visitors. Avoid generic motivation, fake claims, fake statistics, engagement bait and corporate jargon. Pick a specific useful angle: project idea, practical skill, debugging lesson, internship readiness, developer workflow, portfolio advice or a real product use case. Return JSON with topic, image_prompt, caption, hashtags (array of 4-6), alt_text. Caption must be natural US English, relevant to India, include the exact website URL {brand['url']} and a clear CTA. Image prompt: art-directed editorial campaign visual, visually distinctive, not generic AI art, no purple, no logos, no tiny illegible text, 16:9 LinkedIn landscape, one standalone image."""
- data=gemini("gemini-2.5-flash",{"contents":[{"parts":[{"text":topic_prompt}]}],"generationConfig":{"responseMimeType":"application/json"}})
- raw=data["candidates"][0]["content"]["parts"][0]["text"]
- post=json.loads(raw)
+ data=gemini("gemini-3.5-flash-lite",{"contents":[{"parts":[{"text":topic_prompt}]}],"generationConfig":{"responseMimeType":"application/json","temperature":0.8}})
+ candidates=data.get("candidates") or []
+ if not candidates:
+  raise RuntimeError("Gemini text model returned no candidates: "+json.dumps(data)[:1200])
+ parts=candidates[0].get("content",{}).get("parts",[])
+ raw=next((x.get("text","") for x in parts if x.get("text")), "")
+ if not raw:
+  raise RuntimeError("Gemini text model returned no text: "+json.dumps(data)[:1200])
+ raw=raw.strip()
+ if raw.startswith("```"):
+  raw=re.sub(r"^```(?:json)?\\s*|\\s*```$","",raw,flags=re.I)
+ try:
+  post=json.loads(raw)
+ except json.JSONDecodeError as exc:
+  raise RuntimeError(f"Gemini returned invalid JSON: {exc}; response={raw[:1000]}") from exc
  image_prompt=post["image_prompt"]+" Render as a polished 16:9 LinkedIn campaign image, clean typography hierarchy, strong composition, no watermark."
- image=gemini("gemini-3-pro-image",{"contents":[{"parts":[{"text":image_prompt}]}],"generationConfig":{"responseModalities":["IMAGE"],"imageConfig":{"aspectRatio":"16:9","imageSize":"2K"}}})
+ image=gemini("gemini-3-pro-image",{"contents":[{"parts":[{"text":image_prompt}]}],"generationConfig":{"responseModalities":["TEXT","IMAGE"],"imageConfig":{"aspectRatio":"16:9","imageSize":"2K"}}})
  parts=image["candidates"][0]["content"]["parts"]
  img=next((x.get("inlineData") or x.get("inline_data") for x in parts if x.get("inlineData") or x.get("inline_data")),None)
  if not img: raise RuntimeError("Gemini returned no image payload.")
  image_bytes=base64.b64decode(img["data"])
  (folder/"image.png").write_bytes(image_bytes)
  tags=post.get("hashtags",[])
- caption=post["caption"].strip()+"\n\n"+" ".join(t if t.startswith("#") else "#"+t for t in tags)+"\n\n"+brand["url"]
- # Avoid duplicate URL if model already included it.
- caption=re.sub(r"(https?://\\S+)(?:\\s+.*?)(?=\\n|$)",r"\\1",caption) if False else caption
+ caption=post["caption"].strip()
+ if brand["url"] not in caption:
+  caption += "\n\n" + brand["url"]
+ tag_line=" ".join(t if str(t).startswith("#") else "#"+str(t) for t in tags)
+ if tag_line:
+  caption += "\n\n" + tag_line
  (folder/"caption.txt").write_text(caption,encoding="utf-8")
  metadata={"page":brand["page"],"page_number":brand["page"],"brand":brand["name"],"slot_ist":a.slot,"date_ist":now.strftime("%Y-%m-%d"),"topic":post["topic"],"caption":caption,"hashtags":tags,"website":brand["url"],"alt_text":post.get("alt_text",""),"image_path":str(folder/"image.png"),"status":"ready_for_buffer","audience":"Indian engineering and coding students","growth_goal":{"users":10000,"post_impressions":50000}}
  (folder/"post.json").write_text(json.dumps(metadata,ensure_ascii=False,indent=2),encoding="utf-8")
