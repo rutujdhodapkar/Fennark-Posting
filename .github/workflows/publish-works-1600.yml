@@ -1,10 +1,7 @@
 name: Works 16:00 package → Buffer
 
 on:
-  schedule:
-    # GitHub cron is UTC. Intended execution: 18:00 Asia/Kolkata.
-    - cron: "30 12 * * *"
-  workflow_dispatch:
+  # Legacy schedule disabled; replaced by gemini-buffer.yml.\n  workflow_dispatch:
     inputs:
       dry_run:
         description: "Validate today's package without publishing"
