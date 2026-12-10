@@ -1,28 +1,58 @@
 # Fennark Posting
 
-Daily content and LinkedIn scheduling automation for the three Fennark pages.
+Publishes the six daily image-post packages created by the ChatGPT brand workflows.
 
-## Schedule
-- Runs daily at 19:30 UTC (01:00 Asia/Kolkata).
-- Generates one distinct LinkedIn visual and one post per page.
-- Includes each brand's website link and relevant hashtags.
-- Uploads media to Buffer, then schedules posts through Buffer.
+## Daily pipeline
+
+ChatGPT generates one independent image and one caption per brand/slot, then commits the package to the public `rutujdhodapkar/Storage` repository:
+
+`fennark-posts/YYYY-MM-DD/HH0000-page-N-brand/`
+
+Each package must contain:
+- `image.png`
+- `caption.txt`
+- `post.json`
+
+The publisher workflows below consume exactly one package each. They do not generate images, edit Storage, or commit run logs back into this repository.
+
+| Brand | Package generated (IST) | GitHub publisher runs (IST) |
+|---|---:|---:|
+| DevCraft by Fennark | 08:00 | 09:00 |
+| Works by Fennark | 09:00 | 10:00 |
+| SourceYard by Fennark | 10:00 | 11:00 |
+| DevCraft by Fennark | 15:00 | 17:00 |
+| Works by Fennark | 16:00 | 18:00 |
+| SourceYard by Fennark | 17:00 | 19:00 |
+
+GitHub Actions cron uses UTC; each workflow has its own schedule and concurrency group. No workflow shares a publishing job or package path with another slot.
 
 ## Required GitHub Actions secrets
-Configure these under **Settings → Secrets and variables → Actions**:
 
-- `BUFFER_API_KEY`: a newly rotated Buffer API key. Do not commit credentials.
-- `OPENAI_API_KEY`: OpenAI API key used for text and image generation.
+Configure under **Settings → Secrets and variables → Actions → Secrets**:
 
+- `BUFFER_API_KEY`: Buffer API key with `assets:write` and `assets:read` scopes. Keep it in GitHub Secrets; never commit it.
+  
 ## Required repository variables
-Configure these under **Settings → Secrets and variables → Actions → Variables**:
 
-- `BUFFER_ORGANIZATION_ID`: Buffer organization ID.
-- `BUFFER_CHANNEL_DEVCRAFT`: LinkedIn channel ID for DevCraft by Fennark.
-- `BUFFER_CHANNEL_WORKS`: LinkedIn channel ID for Works by Fennark.
-- `BUFFER_CHANNEL_SOURCEYARD`: LinkedIn channel ID for SourceYard by Fennark.
+Configure under **Settings → Secrets and variables → Actions → Variables**:
 
-## Safety
-The workflow refuses to schedule unless required secrets and channel IDs exist. It schedules posts in Buffer; Buffer publishes them at the scheduled time.
+- `BUFFER_ORGANIZATION_ID`
+- `BUFFER_CHANNEL_DEVCRAFT`
+- `BUFFER_CHANNEL_WORKS`
+- `BUFFER_CHANNEL_SOURCEYARD`
 
-The API key previously pasted into chat must be revoked and replaced before enabling the workflow.
+## Publishing behavior
+
+Each workflow checks out the public Storage repository, validates only its own dated package, asks Buffer's upload service to import the public image URL, waits for the asset to be ready if necessary, and creates one image post for the matching channel.
+
+Posts are added to the matching Buffer channel's queue (`addToQueue`). Buffer's configured queue schedule determines the final publication time. The GitHub workflow execution times above are not a guarantee that LinkedIn publishes at that exact minute.
+
+## Manual validation
+
+Use **Actions → the specific publisher workflow → Run workflow** and leave `dry_run` enabled. This validates that the expected package exists and contains a caption and image without calling Buffer. Disable `dry_run` only when you intentionally want to create a Buffer post.
+
+## Notes
+
+- Images are uploaded from stable raw GitHub URLs; no browser upload is involved.
+- The previous all-pages generator workflow and its outdated Buffer media-upload implementation have been retired.
+- ChatGPT asset-generation schedules must run before their corresponding publisher workflow. Missing packages fail loudly rather than silently publishing an empty post.
